@@ -17,7 +17,7 @@
         }
 
         .worker-table th {
-            background: #667eea;
+            background: #4A90E2;
             color: white;
             padding: 15px;
             text-align: left;
@@ -76,7 +76,7 @@
         }
 
         .stat-card .value {
-            color: #667eea;
+            color: #4A90E2;
             font-size: 32px;
             font-weight: bold;
         }
@@ -106,15 +106,34 @@
 
                         html += `
                             <tr>
-                                <td>${worker.name}</td>
-                                <td>${worker.ip}:${worker.port}</td>
                                 <td>
-                                    <span class="status-indicator ${statusClass}"></span>
-                                    ${statusText}
+                                    <div style="display: flex; align-items: center; gap: 10px;">
+                                        <div style="background: #4A90E2; color: white; width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 18px;">
+                                            #\${worker.id}
+                                        </div>
+                                        <div>
+                                            <div style="font-weight: bold; color: #333; font-size: 16px;">\${worker.name || 'Worker ' + worker.id}</div>
+                                            <div style="color: #999; font-size: 12px; margin-top: 2px;">Worker ID: <strong style="color: #4A90E2;">\${worker.id}</strong></div>
+                                        </div>
+                                    </div>
                                 </td>
-                                <td>${worker.activeJobs}</td>
-                                <td>${worker.totalJobs}</td>
-                                <td>${worker.lastPing}</td>
+                                <td>
+                                    <div style="font-family: monospace; font-weight: bold; color: #333; font-size: 14px;">\${worker.ip || 'N/A'}</div>
+                                    <div style="color: #666; font-size: 12px; margin-top: 5px;">
+                                        <span style="font-weight: bold;">Port:</span> <span style="color: #4A90E2; font-family: monospace;">\${worker.port || 'N/A'}</span>
+                                    </div>
+                                    <div style="color: #999; font-size: 11px; margin-top: 3px;">\${worker.ip && worker.port ? worker.ip + ':' + worker.port : ''}</div>
+                                </td>
+                                <td>
+                                    <span class="status-indicator \${statusClass}"></span>
+                                    <strong>\${statusText}</strong>
+                                </td>
+                                <td><strong style="color: #4A90E2; font-size: 18px;">\${worker.activeJobs || 0}</strong></td>
+                                <td><strong style="color: #28a745; font-size: 18px;">\${worker.totalJobs || 0}</strong></td>
+                                <td style="font-size: 12px; color: #666;">
+                                    <div>\${worker.lastPing || 'Never'}</div>
+                                    \${isAlive ? '<div style="color: #28a745; font-size: 11px; margin-top: 3px;">● Online</div>' : '<div style="color: #dc3545; font-size: 11px; margin-top: 3px;">● Offline</div>'}
+                                </td>
                             </tr>
                         `;
                     });
@@ -166,24 +185,42 @@
         </div>
     </div>
 
-    <h2 style="margin-top: 30px;">Active Workers</h2>
-    <table class="worker-table">
-        <thead>
-            <tr>
-                <th>Worker Name</th>
-                <th>Address</th>
-                <th>Status</th>
-                <th>Active Jobs</th>
-                <th>Total Processed</th>
-                <th>Last Ping</th>
-            </tr>
-        </thead>
-        <tbody id="workerTableBody">
-            <tr>
-                <td colspan="6" style="text-align: center; color: #999;">Loading...</td>
-            </tr>
-        </tbody>
-    </table>
+    <h2 style="margin-top: 30px;">Worker List</h2>
+    <div style="background: white; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
+        <table class="worker-table">
+            <thead>
+                <tr>
+                    <th style="width: 200px;">Worker ID & Name</th>
+                    <th style="width: 180px;">IP Address & Port</th>
+                    <th style="width: 120px;">Status</th>
+                    <th style="width: 100px;">Active Jobs</th>
+                    <th style="width: 120px;">Total Processed</th>
+                    <th style="width: 150px;">Last Ping</th>
+                </tr>
+            </thead>
+            <tbody id="workerTableBody">
+                <tr>
+                    <td colspan="6" style="text-align: center; color: #999; padding: 40px;">
+                        <div style="font-size: 18px; margin-bottom: 10px;">⏳ Loading workers...</div>
+                        <div style="font-size: 14px; color: #ccc;">Please wait</div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    
+    <div style="margin-top: 30px; padding: 20px; background: #f8f9fa; border-radius: 8px; border-left: 4px solid #4A90E2;">
+        <h3 style="margin-top: 0; color: #333;">📋 Worker Information</h3>
+        <div style="color: #666; line-height: 1.8;">
+            <p><strong>Worker ID:</strong> Unique identifier for each worker node in the system.</p>
+            <p><strong>Port:</strong> TCP port number used for communication between server and worker.</p>
+            <p><strong>Status:</strong> 
+                <span style="color: #28a745;">● Online</span> - Worker is connected and ready,
+                <span style="color: #ffc107;">● Busy</span> - Worker is processing a job,
+                <span style="color: #dc3545;">● Offline</span> - Worker is disconnected or not responding.
+            </p>
+        </div>
+    </div>
 </div>
 
 <jsp:include page="../includes/footer.jsp" />

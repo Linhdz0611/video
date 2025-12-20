@@ -36,7 +36,7 @@ public class WorkerMain {
             System.out.println("FFmpeg: OK");
             System.out.println("-------------------------------------------");
 
-            // Create and start TCP client
+            // Create TCP client
             TCPClient client = new TCPClient(config);
 
             // Add shutdown hook
@@ -45,9 +45,23 @@ public class WorkerMain {
                 client.shutdown();
             }));
 
-            // Connect and run
-            client.connect();
-            client.run();
+            // Connect and run with reconnection logic
+            while (true) {
+                try {
+                    client.connect();
+                    client.run();
+                } catch (Exception e) {
+                    System.err.println("Connection lost or failed: " + e.getMessage());
+                }
+                
+                System.out.println("Reconnecting in 5 seconds...");
+                try {
+                    Thread.sleep(5000);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
 
         } catch (Exception e) {
             System.err.println("Worker initialization failed: " + e.getMessage());

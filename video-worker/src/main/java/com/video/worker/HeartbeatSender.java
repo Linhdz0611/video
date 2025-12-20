@@ -1,7 +1,6 @@
 package com.video.worker;
 
 import java.io.IOException;
-import java.lang.management.ManagementFactory;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
@@ -16,11 +15,13 @@ public class HeartbeatSender implements Runnable {
     private boolean running = false;
     private String currentStatus = "ONLINE";
     private Gson gson;
+    private WorkerMetricsCollector metricsCollector;
 
     public HeartbeatSender(Config config, Integer workerId) {
         this.config = config;
         this.workerId = workerId;
         this.gson = new Gson();
+        this.metricsCollector = new WorkerMetricsCollector();
     }
 
     @Override
@@ -34,7 +35,7 @@ public class HeartbeatSender implements Runnable {
 
             while (running) {
                 sendHeartbeat();
-                Thread.sleep(5000); // Send heartbeat every 5 seconds
+                Thread.sleep(30000); // Send heartbeat every 30 seconds (with metrics)
             }
         } catch (Exception e) {
             if (running) {
@@ -49,10 +50,23 @@ public class HeartbeatSender implements Runnable {
 
     private void sendHeartbeat() {
         try {
+            // Collect comprehensive metrics
+            WorkerMetricsCollector.WorkerMetrics metrics = metricsCollector.collectMetrics();
+            
             JsonObject data = new JsonObject();
             data.addProperty("status", currentStatus);
-            data.addProperty("cpuUsage", getCpuUsage());
-            data.addProperty("memoryUsage", getMemoryUsage());
+            
+            // Add detailed metrics
+            data.addProperty("cpuUsage", metrics.getCpuUsage());
+            data.addProperty("memoryTotal", metrics.getMemoryTotal());
+            data.addProperty("memoryUsed", metrics.getMemoryUsed());
+            data.addProperty("memoryUsage", metrics.getMemoryUsage());
+            data.addProperty("diskTotal", metrics.getDiskTotal());
+            data.addProperty("diskUsed", metrics.getDiskUsed());
+            data.addProperty("diskUsage", metrics.getDiskUsage());
+            data.addProperty("networkInBytes", metrics.getNetworkInBytes());
+            data.addProperty("networkOutBytes", metrics.getNetworkOutBytes());
+            data.addProperty("timestamp", metrics.getTimestamp());
 
             ProtocolMessage message = new ProtocolMessage("HEARTBEAT", data);
             message.setWorkerId(workerId);
@@ -68,9 +82,9 @@ public class HeartbeatSender implements Runnable {
             );
 
             socket.send(packet);
-            System.out.println("💓 Heartbeat sent to " + serverAddress + ":" +
-                             config.getServerUdpPort() + " (Worker #" + workerId +
-                             ", Status: " + currentStatus + ")");
+            System.out.println("💓 Heartbeat sent (CPU: " + String.format("%.1f", metrics.getCpuUsage()) + 
+                             "%, RAM: " + String.format("%.1f", metrics.getMemoryUsage()) + 
+                             "%, Disk: " + String.format("%.1f", metrics.getDiskUsage()) + "%)");
 
         } catch (IOException e) {
             System.err.println("❌ Failed to send heartbeat: " + e.getMessage());
@@ -79,20 +93,6 @@ public class HeartbeatSender implements Runnable {
 
     public void updateStatus(String status) {
         this.currentStatus = status;
-    }
-
-    private double getCpuUsage() {
-        com.sun.management.OperatingSystemMXBean osBean =
-                (com.sun.management.OperatingSystemMXBean)
-                        ManagementFactory.getOperatingSystemMXBean();
-        return osBean.getSystemCpuLoad() * 100;
-    }
-
-    private double getMemoryUsage() {
-        Runtime runtime = Runtime.getRuntime();
-        long usedMemory = runtime.totalMemory() - runtime.freeMemory();
-        long maxMemory = runtime.maxMemory();
-        return ((double) usedMemory / maxMemory) * 100;
     }
 
     public void stop() {

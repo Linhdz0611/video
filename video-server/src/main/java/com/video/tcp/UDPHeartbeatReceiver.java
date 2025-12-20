@@ -5,16 +5,20 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 
 import com.google.gson.Gson;
+import com.video.bo.WorkerMetricsBO;
 import com.video.dao.WorkerDAO;
+import com.video.model.WorkerMetrics;
 public class UDPHeartbeatReceiver implements Runnable {
     private static final int UDP_PORT = 9001;
     private DatagramSocket socket;
     private boolean running = false;
     private WorkerDAO workerDAO;
+    private WorkerMetricsBO metricsBO;
     private Gson gson;
 
     public UDPHeartbeatReceiver(WorkerDAO workerDAO) {
         this.workerDAO = workerDAO;
+        this.metricsBO = new WorkerMetricsBO();
         this.gson = new Gson();
     }
 
@@ -57,23 +61,57 @@ public class UDPHeartbeatReceiver implements Runnable {
 
     private void handleHeartbeat(ProtocolMessage message) {
         Integer workerId = message.getWorkerId();
-        if (workerId != null) {
-            var data = message.getData();
-            String status = data.has("status") ?
-                    data.get("status").getAsString() : "ONLINE";
+        
+        // Validate worker ID
+        if (workerId == null || workerId <= 0) {
+            System.err.println("⚠️ Invalid worker ID in heartbeat: " + workerId);
+            return;
+        }
+        
+        var data = message.getData();
+        String status = data.has("status") ?
+                data.get("status").getAsString() : "ONLINE";
 
-            workerDAO.updateHeartbeat(workerId, status);
+        // Update worker heartbeat
+        boolean updated = workerDAO.updateHeartbeat(workerId, status);
+        if (!updated) {
+            System.err.println("⚠️ Failed to update heartbeat for Worker #" + workerId + " (worker may not exist)");
+            return;
+        }
 
-            System.out.println("💓 Heartbeat received from Worker #" + workerId +
-                             " (Status: " + status + ")");
+        // Save metrics if available
+        if (data.has("cpuUsage") && data.has("memoryUsage") && data.has("timestamp")) {
+            try {
+                WorkerMetrics metrics = new WorkerMetrics();
+                metrics.setWorkerId(workerId);
+                metrics.setCpuUsage(data.get("cpuUsage").getAsDouble());
+                metrics.setMemoryTotal(data.has("memoryTotal") ? data.get("memoryTotal").getAsLong() : 0);
+                metrics.setMemoryUsed(data.has("memoryUsed") ? data.get("memoryUsed").getAsLong() : 0);
+                metrics.setMemoryUsage(data.get("memoryUsage").getAsDouble());
+                metrics.setDiskTotal(data.has("diskTotal") ? data.get("diskTotal").getAsLong() : 0);
+                metrics.setDiskUsed(data.has("diskUsed") ? data.get("diskUsed").getAsLong() : 0);
+                metrics.setDiskUsage(data.has("diskUsage") ? data.get("diskUsage").getAsDouble() : 0.0);
+                metrics.setNetworkInBytes(data.has("networkInBytes") ? data.get("networkInBytes").getAsLong() : 0);
+                metrics.setNetworkOutBytes(data.has("networkOutBytes") ? data.get("networkOutBytes").getAsLong() : 0);
+                metrics.setTimestamp(data.get("timestamp").getAsLong());
 
-            // Optional: Log CPU and memory usage
-            if (data.has("cpuUsage") && data.has("memoryUsage")) {
-                double cpu = data.get("cpuUsage").getAsDouble();
-                double memory = data.get("memoryUsage").getAsDouble();
-                System.out.println("   CPU: " + String.format("%.1f", cpu) +
-                                 "%, Memory: " + String.format("%.1f", memory) + "%");
+                metricsBO.saveMetrics(metrics);
+            } catch (Exception e) {
+                System.err.println("❌ Failed to save metrics for Worker #" + workerId + ": " + e.getMessage());
             }
+        }
+
+        System.out.println("💓 Heartbeat received from Worker #" + workerId +
+                         " (Status: " + status + ")");
+
+        // Log metrics
+        if (data.has("cpuUsage") && data.has("memoryUsage") && data.has("diskUsage")) {
+            double cpu = data.get("cpuUsage").getAsDouble();
+            double memory = data.get("memoryUsage").getAsDouble();
+            double disk = data.get("diskUsage").getAsDouble();
+            System.out.println("   📊 CPU: " + String.format("%.1f", cpu) +
+                             "%, RAM: " + String.format("%.1f", memory) +
+                             "%, Disk: " + String.format("%.1f", disk) + "%");
         }
     }
 

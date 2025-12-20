@@ -6,7 +6,11 @@
 <html>
 <head>
     <title>Admin Dashboard</title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/style.css">
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/movie-style.css">
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/admin-dashboard.css">
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/video-player-modal.css">
+    <!-- Video.js CSS -->
+    <link href="https://vjs.zencdn.net/8.3.0/video-js.css" rel="stylesheet"/>
     <style>
         .stats-grid {
             display: grid;
@@ -34,7 +38,7 @@
         .stat-card .value {
             font-size: 40px;
             font-weight: bold;
-            color: #667eea;
+            color: #4A90E2;
             margin: 0;
         }
 
@@ -54,18 +58,18 @@
         .quick-link-btn {
             padding: 15px;
             background: white;
-            border: 2px solid #667eea;
+            border: 2px solid #4A90E2;
             border-radius: 8px;
             text-align: center;
             text-decoration: none;
-            color: #667eea;
+            color: #4A90E2;
             font-weight: bold;
             transition: all 0.3s;
             display: block;
         }
 
         .quick-link-btn:hover {
-            background: #667eea;
+            background: #4A90E2;
             color: white;
         }
 
@@ -134,97 +138,136 @@
         }
     </style>
 </head>
-<body>
+<body class="admin-dashboard">
 <jsp:include page="../includes/header.jsp" />
 
-<div class="container">
-    <div class="dashboard-header">
-        <h1>Admin Dashboard</h1>
-        <p style="color: #666; font-size: 14px;">System Overview</p>
+<div class="admin-container">
+    <div class="admin-header">
+        <div>
+            <h1>Admin Dashboard</h1>
+            <p style="color: var(--admin-text-secondary); font-size: 14px; margin: 4px 0 0 0;">System Overview & Management</p>
+        </div>
+        <div class="admin-header-actions">
+            <a href="${pageContext.request.contextPath}/tasks" class="admin-btn admin-btn-primary">📋 Tasks</a>
+            <a href="${pageContext.request.contextPath}/workers" class="admin-btn admin-btn-secondary">⚙️ Workers</a>
+            <a href="${pageContext.request.contextPath}/home" class="admin-btn admin-btn-secondary">🏠 Home</a>
+        </div>
     </div>
 
     <!-- Main Stats -->
-    <div class="stats-grid">
-        <div class="stat-card">
-            <h3>Total Videos</h3>
-            <p class="value">${totalVideos}</p>
-            <p class="subtitle">All videos in system</p>
+    <div class="admin-stats-grid">
+        <div class="admin-stat-card">
+            <div class="admin-stat-label">Total Videos</div>
+            <div class="admin-stat-value">${totalVideos}</div>
+            <div class="admin-stat-subtitle">All videos in system</div>
         </div>
 
-        <div class="stat-card">
-            <h3>Active Jobs</h3>
-            <p class="value">${processingJobs}</p>
-            <p class="subtitle">Currently processing</p>
+        <div class="admin-stat-card green">
+            <div class="admin-stat-label">Active Jobs</div>
+            <div class="admin-stat-value">${processingJobs}</div>
+            <div class="admin-stat-subtitle">Currently processing</div>
         </div>
 
-        <div class="stat-card">
-            <h3>Online Workers</h3>
-            <p class="value">${onlineWorkers}/${totalWorkers}</p>
-            <p class="subtitle">Active workers</p>
+        <div class="admin-stat-card yellow">
+            <div class="admin-stat-label">Online Workers</div>
+            <div class="admin-stat-value">${onlineWorkers}/${totalWorkers}</div>
+            <div class="admin-stat-subtitle">Active workers</div>
         </div>
 
-        <div class="stat-card">
-            <h3>Completed</h3>
-            <p class="value">${completedVideos}</p>
-            <p class="subtitle">Videos processed</p>
+        <div class="admin-stat-card green">
+            <div class="admin-stat-label">Completed</div>
+            <div class="admin-stat-value">${completedVideos}</div>
+            <div class="admin-stat-subtitle">Videos processed</div>
         </div>
     </div>
 
-    <!-- Quick Links -->
-    <div class="quick-links">
-        <a href="${pageContext.request.contextPath}/videos" class="quick-link-btn">
-            📹 All Videos
+    <!-- Quick Actions -->
+    <div class="admin-quick-actions">
+        <a href="${pageContext.request.contextPath}/tasks" class="admin-quick-btn">
+            <span class="icon">📋</span>
+            <span>Task List</span>
         </a>
-        <a href="${pageContext.request.contextPath}/workers" class="quick-link-btn">
-            👷 Workers
+        <a href="${pageContext.request.contextPath}/videos" class="admin-quick-btn">
+            <span class="icon">📹</span>
+            <span>All Videos</span>
         </a>
-        <a href="${pageContext.request.contextPath}/dashboard" class="quick-link-btn">
-            📊 Full Dashboard
+        <a href="${pageContext.request.contextPath}/workers" class="admin-quick-btn">
+            <span class="icon">👷</span>
+            <span>Workers</span>
+        </a>
+        <a href="${pageContext.request.contextPath}/users" class="admin-quick-btn">
+            <span class="icon">👥</span>
+            <span>Users</span>
+        </a>
+        <a href="${pageContext.request.contextPath}/dashboard" class="admin-quick-btn">
+            <span class="icon">📊</span>
+            <span>Full Dashboard</span>
+        </a>
+        <a href="${pageContext.request.contextPath}/upload" class="admin-quick-btn">
+            <span class="icon">📤</span>
+            <span>Upload Video</span>
         </a>
     </div>
 
     <!-- Detailed Status -->
-    <div class="status-summary">
-        <h2>Detailed Status</h2>
-        
-        <h3 style="margin-top: 20px; color: #666;">Video Processing Status</h3>
-        <div class="summary-grid">
-            <div class="summary-item completed">
-                <label>Completed</label>
-                <div class="count">${completedVideos}</div>
+    <div class="admin-section">
+        <div class="admin-section-header">
+            <h2 class="admin-section-title">Video Processing Status</h2>
+        </div>
+        <div class="admin-summary-grid">
+            <div class="admin-summary-item green">
+                <div class="admin-summary-label">Completed</div>
+                <div class="admin-summary-count">${completedVideos}</div>
             </div>
-            <div class="summary-item pending">
-                <label>Pending</label>
-                <div class="count">${pendingVideos}</div>
+            <div class="admin-summary-item yellow">
+                <div class="admin-summary-label">Pending</div>
+                <div class="admin-summary-count">${pendingVideos}</div>
             </div>
-            <div class="summary-item processing">
-                <label>Processing</label>
-                <div class="count">${processingVideos}</div>
+            <div class="admin-summary-item">
+                <div class="admin-summary-label">Processing</div>
+                <div class="admin-summary-count">${processingVideos}</div>
             </div>
-            <div class="summary-item failed">
-                <label>Failed</label>
-                <div class="count">${failedVideos}</div>
+            <div class="admin-summary-item red">
+                <div class="admin-summary-label">Failed</div>
+                <div class="admin-summary-count">${failedVideos}</div>
             </div>
         </div>
+    </div>
 
-        <h3 style="margin-top: 20px; color: #666;">Job Statistics</h3>
-        <div class="summary-grid">
-            <div class="summary-item completed">
-                <label>Total Jobs</label>
-                <div class="count">${totalJobs}</div>
+    <!-- Job Statistics -->
+    <div class="admin-section">
+        <div class="admin-section-header">
+            <h2 class="admin-section-title">Job Statistics</h2>
+        </div>
+        <div class="admin-summary-grid">
+            <div class="admin-summary-item">
+                <div class="admin-summary-label">Total Jobs</div>
+                <div class="admin-summary-count">${totalJobs}</div>
             </div>
-            <div class="summary-item processing">
-                <label>Processing</label>
-                <div class="count">${processingJobs}</div>
+            <div class="admin-summary-item">
+                <div class="admin-summary-label">Processing</div>
+                <div class="admin-summary-count">${processingJobs}</div>
             </div>
-            <div class="summary-item completed">
-                <label>Completed</label>
-                <div class="count">${completedJobs}</div>
+            <div class="admin-summary-item green">
+                <div class="admin-summary-label">Completed</div>
+                <div class="admin-summary-count">${completedJobs}</div>
             </div>
         </div>
     </div>
 </div>
 
 <jsp:include page="../includes/footer.jsp" />
+
+<!-- Set global context path -->
+<script>
+    window.CONTEXT_PATH = '${pageContext.request.contextPath}';
+</script>
+<!-- Video.js Scripts -->
+<script src="https://vjs.zencdn.net/8.3.0/video.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/videojs-hls-quality-selector@1.0.0/dist/videojs-hls-quality-selector.min.js"></script>
+<!-- Video Player Modal -->
+<script src="${pageContext.request.contextPath}/js/video-player-modal.js"></script>
+
 </body>
 </html>

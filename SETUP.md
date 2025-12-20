@@ -69,14 +69,19 @@ SELECT * FROM users;
 
 ### Bước 3: Cấu Hình Database Connection
 
-Edit `video-server/src/main/resources/application.properties`:
+Edit `video-server/src/main/resources/database.properties`:
 
 ```properties
 db.url=jdbc:mysql://localhost:3306/video_processing
 db.username=root
 db.password=YOUR_MYSQL_PASSWORD
-tcp.port=9000
-udp.port=9001
+```
+
+Edit `video-server/src/main/resources/server.properties`:
+
+```properties
+tcp.server.port=9000
+udp.heartbeat.port=9001
 ```
 
 ### Bước 4: Build Projects

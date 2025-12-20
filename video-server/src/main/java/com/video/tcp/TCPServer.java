@@ -13,11 +13,13 @@ import java.util.concurrent.Executors;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import com.video.bo.WorkerMetricsBO;
 import com.video.dao.JobDAO;
 import com.video.dao.VideoDAO;
 import com.video.dao.WorkerDAO;
 import com.video.model.Job;
 import com.video.model.Video;
+import com.video.model.WorkerMetrics;
 import com.video.model.WorkerNode;
 
 public class TCPServer implements Runnable {
@@ -29,6 +31,7 @@ public class TCPServer implements Runnable {
     private WorkerDAO workerDAO;
     private JobDAO jobDAO;
     private VideoDAO videoDAO;
+    private WorkerMetricsBO metricsBO;
     private Gson gson;
 
     // Track active worker connections
@@ -38,6 +41,7 @@ public class TCPServer implements Runnable {
         this.workerDAO = new WorkerDAO();
         this.jobDAO = new JobDAO();
         this.videoDAO = new VideoDAO();
+        this.metricsBO = new WorkerMetricsBO();
         this.gson = new Gson();
         this.threadPool = Executors.newFixedThreadPool(20);
     }
@@ -116,6 +120,27 @@ public class TCPServer implements Runnable {
 
         int workerId = workerDAO.register(worker);
 
+        // Check if registration was successful
+        if (workerId <= 0) {
+            System.err.println("❌ Worker registration failed for: " + worker.getWorkerName());
+            
+            // Send error response
+            JsonObject errorData = new JsonObject();
+            errorData.addProperty("status", "ERROR");
+            errorData.addProperty("message", "Worker registration failed: Could not create worker record");
+            
+            ProtocolMessage errorResponse = new ProtocolMessage("REGISTER_ERROR", errorData);
+            sendMessage(socket, errorResponse);
+            
+            // Close socket
+            try {
+                socket.close();
+            } catch (IOException e) {
+                System.err.println("Error closing socket: " + e.getMessage());
+            }
+            return;
+        }
+
         // Send acknowledgment
         JsonObject responseData = new JsonObject();
         responseData.addProperty("workerId", workerId);
@@ -130,8 +155,8 @@ public class TCPServer implements Runnable {
         // Store socket for this worker
         workerSockets.put(workerId, socket);
 
-        System.out.println("Worker registered: " + worker.getWorkerName() +
-                " (ID: " + workerId + ")");
+        System.out.println("✅ Worker registered: " + worker.getWorkerName() +
+                " (ID: " + workerId + ", IP: " + worker.getIpAddress() + ")");
     }
 
     private void handleJobAck(ProtocolMessage message) {
@@ -169,8 +194,21 @@ public class TCPServer implements Runnable {
                 for (var result : results) {
                     var resultObj = result.getAsJsonObject();
                     if ("THUMBNAIL".equals(resultObj.get("taskType").getAsString())) {
-                        String thumbnailPath = resultObj.get("filePath").getAsString();
-                        videoDAO.updateThumbnail(job.getVideoId(), thumbnailPath);
+                        String absolutePath = resultObj.get("filePath").getAsString();
+                        
+                        // Normalize path separators to forward slash first
+                        String normalizedPath = absolutePath.replace("\\\\", "/");
+                        String relativePath = normalizedPath;
+                        
+                        if (normalizedPath.contains("uploads")) {
+                            int index = normalizedPath.indexOf("uploads");
+                            relativePath = normalizedPath.substring(index);
+                        }
+                        
+                        System.out.println("[TCPServer] Absolute thumbnail path: " + absolutePath);
+                        System.out.println("[TCPServer] Normalized path: " + normalizedPath);
+                        System.out.println("[TCPServer] Relative path saved to DB: " + relativePath);
+                        videoDAO.updateThumbnail(job.getVideoId(), relativePath);
                     }
                 }
             }
@@ -229,11 +267,20 @@ public class TCPServer implements Runnable {
 
     // Job Dispatcher - Assigns pending jobs to available workers
     private class JobDispatcher implements Runnable {
+        private int recoveryCheckCounter = 0;
+        
         @Override
         public void run() {
             System.out.println("=== JOB DISPATCHER STARTED ===");
             while (running) {
                 try {
+                    // Recover stuck jobs (check every 10 seconds)
+                    recoveryCheckCounter++;
+                    if (recoveryCheckCounter >= 10) {
+                        recoverStuckJobs();
+                        recoveryCheckCounter = 0;
+                    }
+                    
                     // Get next pending job
                     Job job = jobDAO.getNextPendingJob();
 
@@ -267,6 +314,26 @@ public class TCPServer implements Runnable {
                 }
             }
         }
+        
+        /**
+         * Recover jobs stuck in RUNNING status with offline workers
+         */
+        private void recoverStuckJobs() {
+            try {
+                List<Job> stuckJobs = jobDAO.findStuckJobsWithOfflineWorkers();
+                if (!stuckJobs.isEmpty()) {
+                    System.out.println("🔧 Recovering " + stuckJobs.size() + " stuck job(s)...");
+                    for (Job job : stuckJobs) {
+                        System.out.println("  ↻ Resetting Job #" + job.getId() + 
+                                         " (assigned to offline worker)");
+                        jobDAO.resetJobToPending(job.getId());
+                    }
+                }
+            } catch (Exception e) {
+                System.err.println("❌ Error recovering stuck jobs: " + e.getMessage());
+                e.printStackTrace();
+            }
+        }
 
         /**
          * Select best worker using improved load balancing algorithm
@@ -294,9 +361,12 @@ public class TCPServer implements Runnable {
             }
 
             // Prefer ONLINE workers over BUSY workers
-            List<WorkerNode> availableWorkers = onlineWorkers.stream()
-                    .filter(w -> "ONLINE".equals(w.getStatus()))
-                    .toList();
+            List<WorkerNode> availableWorkers = new java.util.ArrayList<>();
+            for (WorkerNode w : onlineWorkers) {
+                if ("ONLINE".equals(w.getStatus())) {
+                    availableWorkers.add(w);
+                }
+            }
 
             if (availableWorkers.isEmpty()) {
                 // All workers are BUSY, pick the one with least jobs
@@ -306,15 +376,45 @@ public class TCPServer implements Runnable {
                 System.out.println("  ✓ Found " + availableWorkers.size() + " ONLINE workers");
             }
 
-            // Select worker with minimum active jobs
-            WorkerNode bestWorker = availableWorkers.get(0);
-            int minJobs = jobDAO.countActiveJobsByWorker(bestWorker.getId());
+            // Select best worker based on metrics and active jobs
+            WorkerNode bestWorker = null;
+            double bestScore = -1.0;
 
             for (WorkerNode worker : availableWorkers) {
+                // Get latest metrics
+                WorkerMetrics metrics = metricsBO.getLatestMetrics(worker.getId());
+                
+                // Skip overloaded workers
+                if (metrics != null && metricsBO.isOverloaded(metrics)) {
+                    continue;
+                }
+                
+                // Calculate score: capacity score (70%) + job load (30%)
+                double capacityScore = metrics != null ? 
+                    metricsBO.calculateCapacityScore(metrics) : 50.0;
+                
                 int activeJobs = jobDAO.countActiveJobsByWorker(worker.getId());
-                if (activeJobs < minJobs) {
-                    minJobs = activeJobs;
+                double jobScore = Math.max(0, 100 - (activeJobs * 10)); // -10 points per job
+                
+                double totalScore = capacityScore * 0.7 + jobScore * 0.3;
+                
+                if (bestWorker == null || totalScore > bestScore) {
+                    bestScore = totalScore;
                     bestWorker = worker;
+                }
+            }
+            
+            // Fallback: if no worker with metrics, use job count
+            if (bestWorker == null) {
+                bestWorker = availableWorkers.get(0);
+                int minJobs = jobDAO.countActiveJobsByWorker(bestWorker.getId());
+                
+                for (WorkerNode worker : availableWorkers) {
+                    int activeJobs = jobDAO.countActiveJobsByWorker(worker.getId());
+                    if (activeJobs < minJobs) {
+                        minJobs = activeJobs;
+                        bestWorker = worker;
+                    }
                 }
             }
 
@@ -362,10 +462,10 @@ public class TCPServer implements Runnable {
             thumbnailTask.add("params", thumbnailParams);
             tasks.add(thumbnailTask);
 
-            // Transcode tasks
-            String[] qualities = {"144p", "360p", "720p"};
-            int[][] resolutions = {{256, 144}, {640, 360}, {1280, 720}};
-            String[] bitrates = {"200k", "800k", "2500k"};
+            // Transcode tasks - Extended quality options
+            String[] qualities = {"144p", "240p", "360p", "480p", "720p", "1080p"};
+            int[][] resolutions = {{256, 144}, {426, 240}, {640, 360}, {854, 480}, {1280, 720}, {1920, 1080}};
+            String[] bitrates = {"300k", "500k", "800k", "1500k", "2500k", "5000k"};
 
             for (int i = 0; i < qualities.length; i++) {
                 var transcodeTask = new JsonObject();
@@ -384,10 +484,50 @@ public class TCPServer implements Runnable {
                 transcodeParams.addProperty("width", resolutions[i][0]);
                 transcodeParams.addProperty("height", resolutions[i][1]);
                 transcodeParams.addProperty("bitrate", bitrates[i]);
+                
                 transcodeTask.add("params", transcodeParams);
 
                 tasks.add(transcodeTask);
             }
+            
+            // Add HLS generation tasks for each quality
+            for (int i = 0; i < qualities.length; i++) {
+                var hlsTask = new JsonObject();
+                hlsTask.addProperty("type", "HLS");
+                hlsTask.addProperty("quality", qualities[i]);
+                
+                String mp4Path = "uploads" + File.separator + "processed" +
+                               File.separator + qualities[i] +
+                               File.separator + "video_" + video.getId() +
+                               "_" + qualities[i] + ".mp4";
+                String absoluteMp4Path = new File(uploadBase, mp4Path).getAbsolutePath();
+                hlsTask.addProperty("inputPath", absoluteMp4Path);
+                
+                String hlsQualityDir = "uploads" + File.separator + "hls" +
+                                     File.separator + "video_" + video.getId() +
+                                     File.separator + qualities[i];
+                String absoluteHlsQualityDir = new File(uploadBase, hlsQualityDir).getAbsolutePath();
+                hlsTask.addProperty("outputPath", absoluteHlsQualityDir);
+                
+                var hlsParams = new JsonObject();
+                hlsParams.addProperty("segmentTime", 10);
+                hlsTask.add("params", hlsParams);
+                tasks.add(hlsTask);
+            }
+            
+            // Add master playlist task (after all HLS are generated)
+            var masterPlaylistTask = new JsonObject();
+            masterPlaylistTask.addProperty("type", "MASTER_PLAYLIST");
+            String masterPlaylistPath = "uploads" + File.separator + "hls" +
+                                      File.separator + "video_" + video.getId() +
+                                      File.separator + "master.m3u8";
+            String absoluteMasterPath = new File(uploadBase, masterPlaylistPath).getAbsolutePath();
+            masterPlaylistTask.addProperty("outputPath", absoluteMasterPath);
+            
+            var masterParams = new JsonObject();
+            masterParams.addProperty("videoId", video.getId());
+            masterPlaylistTask.add("params", masterParams);
+            tasks.add(masterPlaylistTask);
 
             data.add("tasks", tasks);
 
@@ -446,11 +586,16 @@ public class TCPServer implements Runnable {
                                          File.separator + "video_" + video.getId() + ".jpg";
                     processor.generateThumbnail(originalPath, thumbnailPath);
                     System.out.println("  ✓ Thumbnail generated");
+                    
+                    // Update thumbnail path in database
+                    String relativeThumbnailPath = "uploads/thumbnails/video_" + video.getId() + ".jpg";
+                    videoDAO.updateThumbnail(video.getId(), relativeThumbnailPath);
+                    System.out.println("  ✓ Thumbnail path updated in DB: " + relativeThumbnailPath);
 
-                    // Transcode to multiple qualities
-                    String[] qualities = {"144p", "360p", "720p"};
-                    int[][] resolutions = {{256, 144}, {640, 360}, {1280, 720}};
-                    String[] bitrates = {"200k", "800k", "2500k"};
+                    // Transcode to multiple qualities - Extended quality options
+                    String[] qualities = {"144p", "240p", "360p", "480p", "720p", "1080p"};
+                    int[][] resolutions = {{256, 144}, {426, 240}, {640, 360}, {854, 480}, {1280, 720}, {1920, 1080}};
+                    String[] bitrates = {"300k", "500k", "800k", "1500k", "2500k", "5000k"};
 
                     for (int i = 0; i < qualities.length; i++) {
                         String outputPath = uploadBase + File.separator + "uploads" +
@@ -463,6 +608,35 @@ public class TCPServer implements Runnable {
                                           bitrates[i]);
                         System.out.println("  ✓ " + qualities[i] + " transcoded");
                     }
+
+                    // Wait a bit to ensure file system sync
+                    try { Thread.sleep(1000); } catch (InterruptedException ignored) {}
+
+                    // Generate HLS
+                    System.out.println("  Generating HLS playlists...");
+                    String hlsBaseDir = uploadBase + File.separator + "uploads" + File.separator + "hls" + File.separator + "video_" + video.getId();
+                    int[] bandwidthsInt = {300000, 500000, 800000, 1500000, 2500000, 5000000};
+                    
+                    for (int i = 0; i < qualities.length; i++) {
+                        String inputMp4Path = uploadBase + File.separator + "uploads" +
+                                          File.separator + "processed" +
+                                          File.separator + qualities[i] +
+                                          File.separator + "video_" + video.getId() +
+                                          "_" + qualities[i] + ".mp4";
+                        
+                        // Verify input file validity
+                        File inFile = new File(inputMp4Path);
+                        if (!inFile.exists() || inFile.length() == 0) {
+                             throw new Exception("Transcoded file missing or empty: " + inputMp4Path);
+                        }
+
+                        String hlsOutputDir = hlsBaseDir + File.separator + qualities[i];
+                        processor.generateHLS(inputMp4Path, hlsOutputDir, "segment_%03d.ts");
+                        System.out.println("  ✓ HLS generated for " + qualities[i]);
+                    }
+                    
+                    processor.createMasterPlaylist(hlsBaseDir, qualities, bandwidthsInt);
+                    System.out.println("  ✓ Master playlist created");
 
                     // Mark as completed
                     jobDAO.completeJob(job.getId());
@@ -536,6 +710,59 @@ public class TCPServer implements Runnable {
 
             if (!outputFile.exists()) {
                 throw new Exception("Transcoding failed");
+            }
+        }
+
+        public void generateHLS(String inputPath, String outputDir, String segmentFilename) throws Exception {
+            File outDir = new File(outputDir);
+            outDir.mkdirs();
+            
+            String playlistPath = outputDir + File.separator + "index.m3u8";
+            
+            String[] command = {
+                "ffmpeg",
+                "-i", inputPath,
+                "-c", "copy",
+                "-start_number", "0",
+                "-hls_time", "10",
+                "-hls_list_size", "0",
+                "-f", "hls",
+                "-hls_segment_filename", outputDir + File.separator + segmentFilename,
+                playlistPath
+            };
+            
+            ffmpeg.execute(command);
+            
+            File playlistFile = new File(playlistPath);
+            if (!playlistFile.exists()) {
+                throw new Exception("HLS generation failed");
+            }
+        }
+
+        public void createMasterPlaylist(String outputDir, String[] qualities, int[] bandwidths) throws IOException {
+            File masterFile = new File(outputDir, "master.m3u8");
+            masterFile.getParentFile().mkdirs();
+            
+            try (PrintWriter writer = new PrintWriter(masterFile)) {
+                writer.println("#EXTM3U");
+                writer.println("#EXT-X-VERSION:3");
+                
+                for (int i = 0; i < qualities.length; i++) {
+                    writer.println("#EXT-X-STREAM-INF:BANDWIDTH=" + bandwidths[i] + ",RESOLUTION=" + getResolution(qualities[i]));
+                    writer.println(qualities[i] + "/index.m3u8");
+                }
+            }
+        }
+        
+        private String getResolution(String quality) {
+            switch(quality) {
+                case "144p": return "256x144";
+                case "240p": return "426x240";
+                case "360p": return "640x360";
+                case "480p": return "854x480";
+                case "720p": return "1280x720";
+                case "1080p": return "1920x1080";
+                default: return "854x480";
             }
         }
     }

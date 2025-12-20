@@ -142,6 +142,29 @@ public class JobDAO {
         return null;
     }
 
+    public Job findByVideoId(int videoId) {
+        String sql = "SELECT * FROM jobs WHERE video_id = ? ORDER BY created_at DESC LIMIT 1";
+        Connection conn = null;
+        PreparedStatement ps = null;
+        ResultSet rs = null;
+
+        try {
+            conn = DatabaseUtil.getConnection();
+            ps = conn.prepareStatement(sql);
+            ps.setInt(1, videoId);
+            rs = ps.executeQuery();
+
+            if (rs.next()) {
+                return extractJob(rs);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        } finally {
+            DatabaseUtil.close(conn, ps, rs);
+        }
+        return null;
+    }
+
     public List<Job> findByWorkerId(int workerId) {
         String sql = "SELECT * FROM jobs WHERE worker_id = ? ORDER BY created_at DESC";
         List<Job> jobs = new ArrayList<>();
@@ -177,6 +200,29 @@ public class JobDAO {
             conn = DatabaseUtil.getConnection();
             ps = conn.prepareStatement(sql);
             ps.setString(1, status);
+            rs = ps.executeQuery();
+
+            while (rs.next()) {
+                jobs.add(extractJob(rs));
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        } finally {
+            DatabaseUtil.close(conn, ps, rs);
+        }
+        return jobs;
+    }
+
+    public List<Job> findAll() {
+        String sql = "SELECT * FROM jobs ORDER BY created_at DESC";
+        List<Job> jobs = new ArrayList<>();
+        Connection conn = null;
+        PreparedStatement ps = null;
+        ResultSet rs = null;
+
+        try {
+            conn = DatabaseUtil.getConnection();
+            ps = conn.prepareStatement(sql);
             rs = ps.executeQuery();
 
             while (rs.next()) {
@@ -304,6 +350,57 @@ public class JobDAO {
             DatabaseUtil.close(conn, ps, rs);
         }
         return 0;
+    }
+
+    /**
+     * Reset job to PENDING status (used when worker goes offline)
+     */
+    public boolean resetJobToPending(int jobId) {
+        String sql = "UPDATE jobs SET status = 'PENDING', worker_id = NULL, started_at = NULL WHERE id = ?";
+        Connection conn = null;
+        PreparedStatement ps = null;
+
+        try {
+            conn = DatabaseUtil.getConnection();
+            ps = conn.prepareStatement(sql);
+            ps.setInt(1, jobId);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+        } finally {
+            DatabaseUtil.close(conn, ps, null);
+        }
+        return false;
+    }
+
+    /**
+     * Find RUNNING jobs assigned to offline workers
+     */
+    public List<Job> findStuckJobsWithOfflineWorkers() {
+        String sql = "SELECT j.* FROM jobs j " +
+                    "LEFT JOIN worker_nodes w ON j.worker_id = w.id " +
+                    "WHERE j.status = 'RUNNING' " +
+                    "AND (j.worker_id IS NULL OR w.id IS NULL OR " +
+                    "     (w.last_ping IS NULL OR TIMESTAMPDIFF(SECOND, w.last_ping, NOW()) > 60))";
+        List<Job> jobs = new ArrayList<>();
+        Connection conn = null;
+        PreparedStatement ps = null;
+        ResultSet rs = null;
+
+        try {
+            conn = DatabaseUtil.getConnection();
+            ps = conn.prepareStatement(sql);
+            rs = ps.executeQuery();
+
+            while (rs.next()) {
+                jobs.add(extractJob(rs));
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        } finally {
+            DatabaseUtil.close(conn, ps, rs);
+        }
+        return jobs;
     }
 
     private Job extractJob(ResultSet rs) throws SQLException {

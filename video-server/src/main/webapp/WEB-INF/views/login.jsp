@@ -39,6 +39,10 @@
             Admin: admin / admin123<br>
             User: testuser / user123
         </p>
+        
+        <div style="text-align: center; margin-top: 20px; color: #666;">
+            Chưa có tài khoản? <a href="${pageContext.request.contextPath}/register" style="color: #667eea; text-decoration: none; font-weight: 500;">Đăng ký ngay</a>
+        </div>
     </div>
 </div>
 </body>
