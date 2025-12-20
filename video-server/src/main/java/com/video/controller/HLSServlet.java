@@ -30,10 +30,13 @@ public class HLSServlet extends HttpServlet {
         // Support both query parameters and path info
         if (videoIdStr != null && file != null) {
             // Query parameter mode: /hls?videoId=1&file=master.m3u8
-            filePath = "video_" + videoIdStr + File.separator + file;
+            // CRITICAL FIX: Normalize backslashes to forward slashes (Windows path separator issue)
+            // Browser may send: video_56\720p/segment_000.ts from old .m3u8 files
+            String normalizedFile = file.replace("\\", "/");
+            filePath = "video_" + videoIdStr + File.separator + normalizedFile;
         } else if (pathInfo != null && !pathInfo.equals("/")) {
             // Path info mode: /hls/video_1/master.m3u8
-            filePath = pathInfo.substring(1);
+            filePath = pathInfo.substring(1).replace("\\", "/");
         } else {
             resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid HLS path. Use ?videoId=X&file=Y or /hls/path/to/file");
             return;

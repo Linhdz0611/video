@@ -19,7 +19,6 @@
     <!-- Video.js CSS -->
     <link href="https://vjs.zencdn.net/8.3.0/video-js.css" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script src="${pageContext.request.contextPath}/js/video-player-enhanced.js"></script>
     <style>
         * {
             box-sizing: border-box;
@@ -695,8 +694,6 @@
     <script src="https://vjs.zencdn.net/8.3.0/video.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/videojs-hls-quality-selector@1.0.0/dist/videojs-hls-quality-selector.min.js"></script>
-    <!-- Custom HLS setup script -->
-    <script src="${pageContext.request.contextPath}/js/videojs-hls-setup.js"></script>
     <%
         // Prepare video data for JavaScript (outside script tag)
         // Note: video variable will be declared later in body section
@@ -922,20 +919,6 @@
                         smoothQualityChange: true,
                         useBandwidthFromLocalStorage: true
                     }
-                },
-                controlBar: {
-                    children: [
-                        'playToggle',
-                        'currentTimeDisplay',
-                        'timeDivider',
-                        'durationDisplay',
-                        'progressControl',
-                        'volumePanel',
-                        'qualitySelector',
-                        'playbackRateMenuButton',
-                        'pictureInPictureToggle',
-                        'fullscreenToggle'
-                    ]
                 }
             }, function() {
                 // Player ready

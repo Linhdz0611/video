@@ -103,6 +103,34 @@ public class HLSProcessor {
         if (!playlistFile.exists()) {
             throw new Exception("HLS playlist was not created");
         }
+        
+        // Fix Windows path separators in playlist file
+        normalizePlaylistPaths(playlistFile);
+    }
+    
+    /**
+     * Normalize paths in HLS playlist file (convert Windows backslashes to forward slashes)
+     */
+    private void normalizePlaylistPaths(File playlistFile) throws IOException {
+        if (!File.separator.equals("/")) {
+            // Read playlist content
+            StringBuilder content = new StringBuilder();
+            try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(playlistFile))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    // Replace backslashes with forward slashes in segment references
+                    if (!line.startsWith("#") && line.contains(File.separator)) {
+                        line = line.replace(File.separator, "/");
+                    }
+                    content.append(line).append("\n");
+                }
+            }
+            
+            // Write back normalized content
+            try (java.io.FileWriter writer = new java.io.FileWriter(playlistFile)) {
+                writer.write(content.toString());
+            }
+        }
     }
 
     /**

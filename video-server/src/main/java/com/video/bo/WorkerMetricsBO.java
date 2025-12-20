@@ -127,5 +127,22 @@ public class WorkerMetricsBO {
         }
         return metricsDAO.cleanOldMetrics(daysToKeep);
     }
+    
+    /**
+     * Get metrics for last N minutes
+     */
+    public List<WorkerMetrics> getMetricsForLastMinutes(int workerId, int minutes) {
+        if (workerId <= 0) {
+            throw new IllegalArgumentException("Invalid worker ID");
+        }
+        if (minutes <= 0) {
+            throw new IllegalArgumentException("Minutes must be positive");
+        }
+        
+        long endTime = System.currentTimeMillis();
+        long startTime = endTime - (minutes * 60 * 1000L);
+        
+        return metricsDAO.getMetricsByWorker(workerId, startTime, endTime);
+    }
 }
 

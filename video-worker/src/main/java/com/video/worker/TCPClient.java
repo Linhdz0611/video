@@ -22,6 +22,7 @@ public class TCPClient {
     private Gson gson;
     private Integer workerId;
     private boolean running = false;
+    private volatile boolean drainMode = false;
 
     private ExecutorService jobExecutor;
     private HeartbeatSender heartbeatSender;
@@ -140,8 +141,46 @@ public class TCPClient {
             case "JOB_RESULT_ACK":
                 System.out.println("Job result acknowledged by server");
                 break;
+            case "CONTROL":
+                handleControl(message);
+                break;
             default:
                 System.out.println("Unknown message type: " + type);
+        }
+    }
+
+    private void handleControl(ProtocolMessage message) {
+        try {
+            if (message.getData() != null && message.getData().has("action")) {
+                String action = message.getData().get("action").getAsString();
+                System.out.println("Received CONTROL action: " + action);
+                switch (action.toUpperCase()) {
+                    case "DRAIN":
+                        drainMode = true;
+                        System.out.println("Worker entering DRAIN mode: will reject new jobs");
+                        break;
+                    case "UNDRAIN":
+                        drainMode = false;
+                        System.out.println("Worker leaving DRAIN mode");
+                        break;
+                    case "RESTART":
+                        System.out.println("Worker restarting as requested by server...");
+                        // Graceful shutdown
+                        shutdown();
+                        // Exit so external process manager can restart, or user can restart manually
+                        System.exit(0);
+                        break;
+                    case "SHUTDOWN":
+                        System.out.println("Worker shutting down as requested by server...");
+                        shutdown();
+                        System.exit(0);
+                        break;
+                    default:
+                        System.out.println("Unknown control action: " + action);
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("Error handling control message: " + e.getMessage());
         }
     }
 
@@ -151,6 +190,17 @@ public class TCPClient {
 
         System.out.println("Received job assignment: Job #" + jobId);
 
+        // If worker is in drain mode, reject new jobs
+        if (drainMode) {
+            System.out.println("Worker in DRAIN mode - rejecting Job #" + jobId);
+            JsonObject ackData = new JsonObject();
+            ackData.addProperty("jobId", jobId);
+            ackData.addProperty("status", "REJECTED");
+            ProtocolMessage nack = new ProtocolMessage("JOB_ACK", ackData);
+            nack.setWorkerId(workerId);
+            sendMessage(nack);
+            return;
+        }
         // Send acknowledgment
         JsonObject ackData = new JsonObject();
         ackData.addProperty("jobId", jobId);

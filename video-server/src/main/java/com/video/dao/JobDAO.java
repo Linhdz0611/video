@@ -417,4 +417,33 @@ public class JobDAO {
         job.setCompletedAt(rs.getTimestamp("completed_at"));
         return job;
     }
+    
+    /**
+     * Find active jobs (PENDING or RUNNING) by worker ID
+     */
+    public List<Job> findActiveJobsByWorker(int workerId) {
+        String sql = "SELECT * FROM jobs " +
+                    "WHERE worker_id = ? AND status IN ('RUNNING', 'PENDING') " +
+                    "ORDER BY created_at DESC";
+        List<Job> jobs = new ArrayList<>();
+        Connection conn = null;
+        PreparedStatement ps = null;
+        ResultSet rs = null;
+
+        try {
+            conn = DatabaseUtil.getConnection();
+            ps = conn.prepareStatement(sql);
+            ps.setInt(1, workerId);
+            rs = ps.executeQuery();
+
+            while (rs.next()) {
+                jobs.add(extractJob(rs));
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        } finally {
+            DatabaseUtil.close(conn, ps, rs);
+        }
+        return jobs;
+    }
 }

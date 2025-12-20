@@ -19,6 +19,13 @@ public class WorkerManagementService {
     }
 
     /**
+     * Get all workers (online and offline)
+     */
+    public List<WorkerNode> getAllWorkers() {
+        return workerDAO.findAllWorkers();
+    }
+
+    /**
      * Get worker details
      */
     public WorkerNode getWorker(int workerId) {

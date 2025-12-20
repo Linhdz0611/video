@@ -1,8 +1,9 @@
 package com.video.listener;
-import com.video.tcp.TCPServer;
 import javax.servlet.ServletContextEvent;
 import javax.servlet.ServletContextListener;
 import javax.servlet.annotation.WebListener;
+
+import com.video.tcp.TCPServer;
 
 @WebListener
 public class TCPServerListener implements ServletContextListener {
@@ -15,6 +16,8 @@ public class TCPServerListener implements ServletContextListener {
         tcpServer = new TCPServer();
         tcpThread = new Thread(tcpServer);
         tcpThread.start();
+        // Expose tcpServer to servlets via ServletContext for admin control
+        sce.getServletContext().setAttribute("tcpServer", tcpServer);
     }
 
     @Override

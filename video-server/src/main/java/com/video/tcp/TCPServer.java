@@ -265,6 +265,22 @@ public class TCPServer implements Runnable {
         }
     }
 
+    /**
+     * Send a control message to a connected worker by workerId.
+     * Returns true if message sent, false if worker not connected.
+     */
+    public boolean sendControlMessageToWorker(int workerId, ProtocolMessage message) {
+        try {
+            Socket workerSocket = workerSockets.get(workerId);
+            if (workerSocket == null || workerSocket.isClosed()) return false;
+            sendMessage(workerSocket, message);
+            return true;
+        } catch (Exception e) {
+            System.err.println("Error sending control message to worker " + workerId + ": " + e.getMessage());
+            return false;
+        }
+    }
+
     // Job Dispatcher - Assigns pending jobs to available workers
     private class JobDispatcher implements Runnable {
         private int recoveryCheckCounter = 0;

@@ -1,0 +1,59 @@
+# Example worker.properties for REMOTE machine
+# Copy this file to video-worker/config/worker.properties on the remote machine
+
+# ==============================================
+# SERVER CONNECTION SETTINGS
+# ==============================================
+
+# IMPORTANT: Replace with your Server's REAL IP address in LAN
+# Find your server IP: ipconfig | findstr /i "IPv4 Address"
+# 
+# ✅ CORRECT Examples (WiFi/Ethernet):
+#    - 192.168.1.100 (Common home/office network)
+#    - 172.21.0.163 (WiFi example)
+#    - 10.0.0.50 (Corporate network)
+# 
+# ❌ WRONG Examples:
+#    - localhost (only works on same machine)
+#    - 127.0.0.1 (only works on same machine)
+# 
+# REQUIREMENT: Server and Worker MUST be on the SAME WiFi/LAN network
+server.host=172.21.0.163
+
+# Server ports (same as server configuration, do NOT change)
+server.tcp.port=9000
+server.udp.port=9001
+
+# ==============================================
+# WORKER SETTINGS
+# ==============================================
+
+# Worker name - MUST BE UNIQUE for each worker
+# Examples: worker-002, worker-lab2, worker-john-pc
+worker.name=worker-002
+
+# Worker TCP port - MUST BE UNIQUE for each worker on same machine
+# If running multiple workers on same machine, use different ports: 9003, 9004, 9005...
+worker.tcp.port=9003
+
+# Maximum concurrent video processing jobs
+# Recommended: 1-2 jobs per 4GB RAM and 2 CPU cores
+worker.max.concurrent.jobs=3
+
+# ==============================================
+# FFMPEG SETTINGS
+# ==============================================
+
+# Path to FFmpeg executable on THIS machine
+# Windows example: C:/ffmpeg/bin/ffmpeg.exe
+# Linux/Mac example: /usr/local/bin/ffmpeg
+ffmpeg.path=C:/ffmpeg/bin/ffmpeg.exe
+
+# ==============================================
+# NOTES
+# ==============================================
+# 1. Make sure Server machine's firewall allows incoming connections on ports 9000 and 9001
+# 2. Test connection: ping <server.host>
+# 3. Worker name must be unique across all workers
+# 4. Worker port must be unique if multiple workers run on same machine
+# 5. FFmpeg must be installed on the worker machine
