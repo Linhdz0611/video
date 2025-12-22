@@ -29,7 +29,7 @@ Distributed video processing system with automatic transcoding and thumbnail gen
 - MySQL 8.4
 - FFmpeg
 
-### Setup
+### Local Setup (Single Machine)
 
 ```bash
 # 1. Clone
@@ -49,6 +49,18 @@ cd video-server && mvn jetty:run
 # 5. Run worker (optional, in new terminal)
 cd video-worker && java -jar target/video-worker-fat.jar
 ```
+
+### Remote Worker Setup (Multiple Machines)
+
+For running workers on different machines, see **[WORKER_REMOTE_CONNECTION.md](WORKER_REMOTE_CONNECTION.md)** for detailed instructions.
+
+**Quick steps:**
+1. **On Server machine**: Run `open-firewall-admin.bat` and `start-server.bat`
+2. **On Worker machine**: 
+   - Copy `video-worker` folder
+   - Edit `config/worker.properties` - set `server.host` to server's IP
+   - Run `start-worker.bat`
+3. **Troubleshooting**: Run `troubleshoot-network.bat` or see [NETWORK_CONNECTION_FIX.md](NETWORK_CONNECTION_FIX.md)
 
 ### Access
 
@@ -79,8 +91,14 @@ The platform consists of two main components:
 ## Documentation
 
 - **[SETUP.md](SETUP.md)** - Detailed installation guide
+- **[WORKER_REMOTE_CONNECTION.md](WORKER_REMOTE_CONNECTION.md)** - Remote worker setup guide (NEW!)
+- **[FIREWALL_SETUP.md](FIREWALL_SETUP.md)** - Firewall configuration (NEW!)
+- **[NETWORK_CONNECTION_FIX.md](NETWORK_CONNECTION_FIX.md)** - Network troubleshooting (NEW!)
+- **[WORKER_ADMIN_IMPLEMENTATION.md](WORKER_ADMIN_IMPLEMENTATION.md)** - Worker admin dashboard
 - **[GIT_GUIDE.md](GIT_GUIDE.md)** - Git workflow and GitHub setup
 - **[SQL_README.md](video-server/src/main/resources/SQL_README.md)** - Database documentation
+- **[SOLUTIONS.md](SOLUTIONS.md)** - Troubleshooting guide
+- **[IMPROVEMENTS.md](IMPROVEMENTS.md)** - Enhancement notes
 
 ## Tech Stack
 
@@ -206,7 +224,8 @@ PBL4_3/
 │   │   └── WorkerMain.java                 # Entry point
 │   │
 │   ├── config/
-│   │   └── worker.properties               # Worker configuration
+│   │   ├── worker.properties               # Worker configuration
+│   │   └── worker.properties.remote        # Remote worker template
 │   │
 │   ├── uploads/thumbnails/                 # Local thumbnail cache
 │   │
@@ -222,12 +241,19 @@ PBL4_3/
 ├── cleanup-workers.sql                     # SQL cleanup
 ├── test-server-only.bat                    # Test server mode
 │
+├── open-firewall-admin.bat                 # Open firewall ports (Admin)
+├── check-worker-connection.bat             # Test worker connectivity
+├── troubleshoot-network.bat                # Network diagnostics
+│
 ├── README.md                               # This file
 ├── SETUP.md                                # Setup guide
 ├── SOLUTIONS.md                            # Troubleshooting
 ├── IMPROVEMENTS.md                         # Enhancement notes
 ├── CLEANUP_REPORT.md                       # Code cleanup report
-└── WORKER_ADMIN_IMPLEMENTATION.md          # Worker admin docs
+├── WORKER_ADMIN_IMPLEMENTATION.md          # Worker admin docs
+├── FIREWALL_SETUP.md                       # Firewall configuration guide
+├── NETWORK_CONNECTION_FIX.md               # Network troubleshooting
+└── WORKER_REMOTE_CONNECTION.md             # Remote worker setup guide
 ```
 
 ### Key Components
@@ -273,13 +299,53 @@ udp.heartbeat.port=9001
 ```
 
 ### Worker Configuration
-Edit `video-worker/src/main/resources/worker.properties`:
+Edit `video-worker/config/worker.properties`:
+
+**For local worker (same machine):**
 ```properties
 server.host=localhost
 server.tcp.port=9000
+server.udp.port=9001
 worker.name=worker-1
-ffmpeg.path=ffmpeg
+worker.tcp.port=9002
+worker.max.concurrent.jobs=3
+ffmpeg.path=C:/ffmpeg/bin/ffmpeg.exe
 ```
+
+**For remote worker (different machine):**
+```properties
+server.host=192.168.1.100    # Server's IP address
+server.tcp.port=9000
+server.udp.port=9001
+worker.name=worker-remote-001
+worker.tcp.port=9002
+worker.max.concurrent.jobs=3
+ffmpeg.path=C:/ffmpeg/bin/ffmpeg.exe
+```
+
+> 📘 See [WORKER_REMOTE_CONNECTION.md](WORKER_REMOTE_CONNECTION.md) for complete remote setup guide
+
+### Network & Firewall
+
+For distributed setup, ensure firewall allows:
+- **TCP 9000**: Worker-Server communication
+- **UDP 9001**: Heartbeat monitoring
+- **TCP 8080**: Web interface
+
+**Windows Firewall Setup:**
+```cmd
+# Run as Administrator
+open-firewall-admin.bat
+```
+
+Or manually:
+```cmd
+netsh advfirewall firewall add rule name="Video Server TCP" dir=in action=allow protocol=TCP localport=9000
+netsh advfirewall firewall add rule name="Video Server UDP" dir=in action=allow protocol=UDP localport=9001
+netsh advfirewall firewall add rule name="Video Server HTTP" dir=in action=allow protocol=TCP localport=8080
+```
+
+> 📘 See [FIREWALL_SETUP.md](FIREWALL_SETUP.md) for detailed firewall configuration
 
 ## Usage
 
@@ -329,6 +395,9 @@ mvn clean package
 # Build worker
 cd video-worker
 mvn clean package
+
+# Build all at once (Windows)
+build-all.bat
 ```
 
 ### Testing
@@ -340,6 +409,50 @@ mvn test
 cd video-worker
 mvn test
 ```
+
+### Network Troubleshooting
+
+**Check if server is running:**
+```cmd
+netstat -ano | findstr ":9000"
+```
+
+**Test worker connectivity:**
+```cmd
+check-worker-connection.bat
+```
+
+**Full network diagnostics:**
+```cmd
+troubleshoot-network.bat
+```
+
+See [NETWORK_CONNECTION_FIX.md](NETWORK_CONNECTION_FIX.md) for detailed troubleshooting steps.
+
+## Troubleshooting
+
+### Common Issues
+
+1. **Worker can't connect to server**
+   - Check firewall settings: `open-firewall-admin.bat`
+   - Verify server is running: `netstat -ano | findstr ":9000"`
+   - Check worker.properties has correct server IP
+   - See [NETWORK_CONNECTION_FIX.md](NETWORK_CONNECTION_FIX.md)
+
+2. **"Connection refused" error**
+   - Server not running or firewall blocking
+   - Run diagnostics: `troubleshoot-network.bat`
+
+3. **Worker shows offline in dashboard**
+   - Check UDP port 9001 is open
+   - Verify heartbeat interval (default 5s)
+   - Check network connectivity
+
+4. **FFmpeg not found**
+   - Install FFmpeg and add to PATH
+   - Or set full path in worker.properties
+
+> 📘 For more solutions, see [SOLUTIONS.md](SOLUTIONS.md)
 
 ## License
 
