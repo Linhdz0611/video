@@ -51,7 +51,8 @@ public class WorkerMain {
                     client.connect();
                     client.run();
                 } catch (Exception e) {
-                    System.err.println("Connection lost or failed: " + e.getMessage());
+                    System.err.println("Connection lost or failed: " + e.getClass().getName() + ": " + e.getMessage());
+                    e.printStackTrace();
                 }
                 
                 System.out.println("Reconnecting in 5 seconds...");
