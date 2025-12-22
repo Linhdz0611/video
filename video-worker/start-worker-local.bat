@@ -56,7 +56,7 @@ del config\worker.properties.temp
 echo.
 
 REM Check if JAR exists
-if not exist target\video-worker-1.0-SNAPSHOT-jar-with-dependencies.jar (
+if not exist target\video-worker-fat.jar (
     echo [4] JAR file not found! Building project...
     call mvn clean package -DskipTests
     if errorlevel 1 (
@@ -82,7 +82,7 @@ echo Press Ctrl+C to stop worker
 echo.
 pause
 
-java -jar target\video-worker-1.0-SNAPSHOT-jar-with-dependencies.jar
+java -jar target\video-worker-fat.jar
 
 REM Restore original config on exit
 echo.
